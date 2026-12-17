@@ -18,7 +18,9 @@ type = "Zip" # Zip, Cartesian
 # Sweep keys resolve against the solver parameter file:
 # - plain keys patch into its [parameters] table,
 # - keys under [parameters.<table>] patch into [<table>] as dotted paths,
-#   e.g. the scheme selection in [procedures] below.
+#   e.g. the scheme selection in [procedures] below,
+# - the special key `scene_file` selects the scene per combination
+#   instead (see README.md, "Scene Sweeps").
 [parameters]
 time_increment = [0.003]
 

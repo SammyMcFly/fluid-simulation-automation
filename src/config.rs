@@ -3,6 +3,12 @@ use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::Path;
 
+/// Special sweep key of the `[parameters]` section: it does not patch the
+/// solver parameter file but selects the scene file of a combination. Its
+/// list holds scene file paths (relative paths resolve against the folder
+/// of the measurement file), one per measured scene.
+pub const SCENE_FILE_KEY: &str = "scene_file";
+
 /// Configuration of one measurement series (see README.md for a documented
 /// example).
 #[derive(Debug, Deserialize)]
@@ -51,6 +57,7 @@ impl MeasurementConfig {
         // Parse
         let mut measurement_config: Self = toml::from_str(&content_string)?;
         measurement_config.rebase_relative_paths(file_path);
+        measurement_config.rebase_scene_file_series(file_path);
         Ok(measurement_config)
     }
 
@@ -73,6 +80,36 @@ impl MeasurementConfig {
         self.general.state_file = rebase_relative(&self.general.state_file, base_folder);
         self.general.measurement_destination_file_path =
             rebase_relative(&self.general.measurement_destination_file_path, base_folder);
+    }
+
+    /// Resolve relative paths of the special [`SCENE_FILE_KEY`] sweep series
+    /// against the folder of the measurement file.
+    fn rebase_scene_file_series(&mut self, own_file_path: &str) {
+        let Some(base_folder) = Path::new(own_file_path).parent() else {
+            return;
+        };
+        if base_folder.as_os_str().is_empty() {
+            // A bare measurement file name: keep relative paths relative to
+            // the current working directory.
+            return;
+        }
+        let Some(table) = self.parameters.as_table_mut() else {
+            return;
+        };
+        let Some(toml::Value::Array(scene_files)) = table.get_mut(SCENE_FILE_KEY) else {
+            return;
+        };
+        for scene_file in scene_files {
+            if let toml::Value::String(path) = scene_file
+                && !path.is_empty()
+                && !Path::new(path.as_str()).is_absolute()
+            {
+                *path = base_folder
+                    .join(path.as_str())
+                    .to_string_lossy()
+                    .into_owned();
+            }
+        }
     }
 
     /// The parameter series of the measurement file as `(dotted key, list
@@ -290,5 +327,34 @@ mod tests {
             config.general.measurement_destination_file_path,
             "measurements"
         );
+    }
+
+    #[test]
+    fn scene_file_series_rebases_relative_paths() {
+        let mut config = config_with_paths("params.toml", "scene.toml", "", "measurements");
+        config.parameters =
+            toml::from_str("scene_file = [\"scenes/scene_a.toml\", \"/absolute/scene_b.toml\"]")
+                .unwrap();
+        config.rebase_scene_file_series("/mnt/measurements/001-topic/measurement.toml");
+        let scene_files = config
+            .parameters
+            .get(SCENE_FILE_KEY)
+            .and_then(|v| v.as_array())
+            .unwrap();
+        assert_eq!(
+            scene_files[0].as_str(),
+            Some("/mnt/measurements/001-topic/scenes/scene_a.toml")
+        );
+        // absolute paths stay as they are
+        assert_eq!(scene_files[1].as_str(), Some("/absolute/scene_b.toml"));
+    }
+
+    #[test]
+    fn scene_file_series_without_the_special_key_is_untouched() {
+        let mut config = config_with_paths("params.toml", "scene.toml", "", "measurements");
+        config.parameters = toml::from_str("stiffness = [1.0]").unwrap();
+        config.rebase_scene_file_series("/mnt/measurements/001-topic/measurement.toml");
+        assert!(config.parameters.get("stiffness").is_some());
+        assert!(config.parameters.get(SCENE_FILE_KEY).is_none());
     }
 }

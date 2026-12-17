@@ -112,6 +112,21 @@ A sweep key names the parameter in the solver parameter file that receives the v
 
 Every swept key must already exist in the solver parameter file — the runner never introduces new keys, so typos surface as errors instead of silently doing nothing.
 
+### Scene Sweeps
+
+The special sweep key `scene_file` under `[parameters]` does not patch the solver parameter file: its list holds scene files, and every combination receives its entry via `--scene` instead of the general `scene_file`. Use it to sweep over scene variants (e.g. a geometry series) within one measurement folder.
+
+```toml
+[parameters]
+time_increment = [0.003]
+scene_file = ["scenes/box_z10.toml", "scenes/box_z15.toml"]
+```
+
+- Relative scene paths resolve against the folder of the measurement file.
+- `general.scene_file` may be empty when the `scene_file` series covers every combination; otherwise it is the fallback.
+- All scene files of the series are copied to the destination folder for traceability.
+- The measurement CSV names use the file stem only, e.g. `scene_file_box_z10_time_increment_0.003.csv`.
+
 ### Example Configuration
 
 ```toml
@@ -142,7 +157,7 @@ For `[operation] type = "Zip"`, all parameter series must have the same length: 
 
 ## Behavior
 
-- **Parameter validation** — before the first simulation starts, the runner verifies that every swept key exists in the solver parameter file and that no two keys patch the same parameter. Missing inputs (solver executable, parameter file, scene file, state file) abort the run with a clear message.
+- **Parameter validation** — before the first simulation starts, the runner verifies that every swept key exists in the solver parameter file and that no two keys patch the same parameter. Scene files of a `scene_file` sweep are validated like inputs. Missing inputs (solver executable, parameter file, scene file, state file) abort the run with a clear message.
 - **Config preservation** — the whole solver parameter file round-trips: everything except the swept keys is written unchanged. The measurement file, the parameter file, and the scene file are copied to the destination folder for reproducibility. Comments and the layout of the patched temporary file are not preserved (TOML round-trip); the pristine copies in the destination folder stay untouched.
 - **Overwrite protection** — existing measurement `.csv` files abort the run; `--force` deletes them up front.
 - **Temporary files** — a temporary patched parameter file is written into the destination folder and removed after all measurements complete; a leftover of an aborted run is removed at startup.
