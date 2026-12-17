@@ -1,10 +1,13 @@
 # Example measurement configuration for rusty_measurement_runner.
 # See README.md for all fields and the sweep key semantics.
+#
+# This file is written to live INSIDE a measurement folder: all relative
+# paths are resolved against the folder that contains this file.
 [general]
-config_file = "/mnt/Code/fluid-simulation/params.toml"
-scene_file = "/mnt/Code/fluid-simulation/scene.toml"
+config_file = "params.toml"
+scene_file = "scene.toml"
 executable = "/mnt/Code/fluid-simulation/target/release/sci-phi"
-measurement_destination_file_path = "output/measurements"
+measurement_destination_file_path = "measurements"
 start_time = 5.0
 finish_time = 6.0
 state_file = ""

@@ -1,6 +1,7 @@
 use itertools::Itertools;
 use serde::Deserialize;
 use std::collections::HashMap;
+use std::path::Path;
 
 /// Configuration of one measurement series (see README.md for a documented
 /// example).
@@ -48,8 +49,30 @@ impl MeasurementConfig {
             Err(e) => panic!("Could not read measurement file: {}", e),
         };
         // Parse
-        let measurement_config: Self = toml::from_str(&content_string)?;
+        let mut measurement_config: Self = toml::from_str(&content_string)?;
+        measurement_config.rebase_relative_paths(file_path);
         Ok(measurement_config)
+    }
+
+    /// Resolve relative input and output paths against the folder of the
+    /// measurement file itself, so that a measurement folder can be moved
+    /// (or copied into another measurement tree) without breaking its
+    /// measurement file. The `executable` path is not rebased: it points
+    /// outside the measurement folder and stays as written.
+    fn rebase_relative_paths(&mut self, own_file_path: &str) {
+        let Some(base_folder) = Path::new(own_file_path).parent() else {
+            return;
+        };
+        if base_folder.as_os_str().is_empty() {
+            // A bare measurement file name: keep relative paths relative to
+            // the current working directory.
+            return;
+        }
+        self.general.config_file = rebase_relative(&self.general.config_file, base_folder);
+        self.general.scene_file = rebase_relative(&self.general.scene_file, base_folder);
+        self.general.state_file = rebase_relative(&self.general.state_file, base_folder);
+        self.general.measurement_destination_file_path =
+            rebase_relative(&self.general.measurement_destination_file_path, base_folder);
     }
 
     /// The parameter series of the measurement file as `(dotted key, list
@@ -162,4 +185,110 @@ fn flatten_parameter_series(
         }
     }
     Ok(())
+}
+
+/// Join a relative `path` onto `base_folder`; absolute paths and empty
+/// fields (an empty `state_file` means "no state file") are returned
+/// unchanged.
+fn rebase_relative(path: &str, base_folder: &Path) -> String {
+    if path.is_empty() || Path::new(path).is_absolute() {
+        return String::from(path);
+    }
+    base_folder.join(path).to_string_lossy().into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn config_with_paths(
+        config_file: &str,
+        scene_file: &str,
+        state_file: &str,
+        destination: &str,
+    ) -> MeasurementConfig {
+        MeasurementConfig {
+            general: General {
+                executable: "/absolute/path/to/sci-phi".to_string(),
+                config_file: config_file.to_string(),
+                scene_file: scene_file.to_string(),
+                state_file: state_file.to_string(),
+                measurement_destination_file_path: destination.to_string(),
+                start_time: 0.0,
+                finish_time: 1.0,
+            },
+            operation: Operation::Zip,
+            parameters: toml::from_str("stiffness = [1.0]").unwrap(),
+        }
+    }
+
+    #[test]
+    fn relative_paths_rebase_against_the_measurement_file_folder() {
+        let mut config =
+            config_with_paths("params.toml", "scene.toml", "state.bin", "measurements");
+        config.rebase_relative_paths("/mnt/measurements/001-topic/measurement.toml");
+        assert_eq!(
+            config.general.config_file,
+            "/mnt/measurements/001-topic/params.toml"
+        );
+        assert_eq!(
+            config.general.scene_file,
+            "/mnt/measurements/001-topic/scene.toml"
+        );
+        assert_eq!(
+            config.general.state_file,
+            "/mnt/measurements/001-topic/state.bin"
+        );
+        assert_eq!(
+            config.general.measurement_destination_file_path,
+            "/mnt/measurements/001-topic/measurements"
+        );
+    }
+
+    #[test]
+    fn absolute_paths_stay_unchanged() {
+        let before = config_with_paths(
+            "/absolute/params.toml",
+            "/absolute/scene.toml",
+            "/absolute/state.bin",
+            "/absolute/destination",
+        );
+        let mut config = config_with_paths(
+            "/absolute/params.toml",
+            "/absolute/scene.toml",
+            "/absolute/state.bin",
+            "/absolute/destination",
+        );
+        config.rebase_relative_paths("/any/folder/measurement.toml");
+        assert_eq!(config.general.config_file, before.general.config_file);
+        assert_eq!(config.general.scene_file, before.general.scene_file);
+        assert_eq!(config.general.state_file, before.general.state_file);
+        assert_eq!(
+            config.general.measurement_destination_file_path,
+            before.general.measurement_destination_file_path
+        );
+    }
+
+    #[test]
+    fn empty_state_file_stays_empty() {
+        let mut config = config_with_paths("params.toml", "scene.toml", "", "measurements");
+        config.rebase_relative_paths("/mnt/measurements/001-topic/measurement.toml");
+        assert_eq!(config.general.state_file, "");
+        // the other fields are still rebased
+        assert_eq!(
+            config.general.config_file,
+            "/mnt/measurements/001-topic/params.toml"
+        );
+    }
+
+    #[test]
+    fn bare_measurement_file_name_keeps_cwd_relative_paths() {
+        let mut config = config_with_paths("params.toml", "scene.toml", "", "measurements");
+        config.rebase_relative_paths("measurement.toml");
+        assert_eq!(config.general.config_file, "params.toml");
+        assert_eq!(
+            config.general.measurement_destination_file_path,
+            "measurements"
+        );
+    }
 }

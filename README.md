@@ -91,13 +91,17 @@ The measurement configuration file defines:
 |---------|-------|-------------|
 | `general` | `config_file` | Path to the base solver parameter file (`.toml`) |
 | `general` | `scene_file` | Path to the scene file, passed to the solver via `--scene` |
-| `general` | `executable` | Path to the `sci-phi` binary |
+| `general` | `executable` | Absolute path to the `sci-phi` binary |
 | `general` | `measurement_destination_file_path` | Output folder for results |
 | `general` | `start_time` | Simulation time at which measurement begins |
 | `general` | `finish_time` | Simulation time at which measurement ends |
 | `general` | `state_file` | (Optional) Path to a saved state file to resume from |
 | `operation` | `type` | How to combine the parameter series: `Zip` or `Cartesian` |
 | `parameters` | `<param_name>` | List of values to sweep, resolved as described below |
+
+### Path Resolution
+
+Every path field except `executable` may be relative: it is then resolved against the folder that contains the measurement file, so a measurement folder (with its config files) can be moved or copied without editing the measurement file. `executable` is used exactly as written — point it at an absolute path of the solver binary. An empty `state_file` means "no state file".
 
 ### Sweep Keys
 
@@ -111,11 +115,13 @@ Every swept key must already exist in the solver parameter file — the runner n
 ### Example Configuration
 
 ```toml
+# This file lives in a measurement folder. All relative paths are
+# resolved against that folder.
 [general]
-config_file = "params.toml"
-scene_file = "scene.toml"
-executable = "/path/to/fluid-simulation/target/release/sci-phi"
-measurement_destination_file_path = "output/measurements/"
+config_file = "params.toml"                                  # relative to the measurement folder
+scene_file = "scene.toml"                                   # relative to the measurement folder
+executable = "/path/to/fluid-simulation/target/release/sci-phi" # absolute
+measurement_destination_file_path = "measurements"           # relative to the measurement folder
 start_time = 0.0
 finish_time = 5.0
 state_file = ""
