@@ -1,7 +1,10 @@
+# Example measurement configuration for rusty_measurement_runner.
+# See README.md for all fields and the sweep key semantics.
 [general]
-config_file = "/mnt/SanDiskSSD/Nextcloud/Uni_Informatik/Master_Project/fluid_simulation_workspace/rusty_fluid_solver/task6_measurement_scene_config.toml"
-executable = "/mnt/SanDiskSSD/Nextcloud/Uni_Informatik/Master_Project/fluid_simulation_workspace/target/release/rusty_fluid_solver"
-measurement_destination_file_path = "/mnt/SanDiskSSD/Nextcloud/Uni_Informatik/Master_Project/rusty_measure/t3"
+config_file = "/mnt/Code/fluid-simulation/params.toml"
+scene_file = "/mnt/Code/fluid-simulation/scene.toml"
+executable = "/mnt/Code/fluid-simulation/target/release/sci-phi"
+measurement_destination_file_path = "output/measurements"
 start_time = 5.0
 finish_time = 6.0
 state_file = ""
@@ -9,5 +12,12 @@ state_file = ""
 [operation]
 type = "Zip" # Zip, Cartesian
 
+# Sweep keys resolve against the solver parameter file:
+# - plain keys patch into its [parameters] table,
+# - keys under [parameters.<table>] patch into [<table>] as dotted paths,
+#   e.g. the scheme selection in [procedures] below.
 [parameters]
-target_density_error = [0.1]
+time_increment = [0.003]
+
+[parameters.procedures]
+pressure_lcp_solver = ["NncgClamp"]

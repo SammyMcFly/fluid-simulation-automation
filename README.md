@@ -1,42 +1,46 @@
 # Rusty Measurement Runner
 
-An automation tool for executing parametric measurement series with [`rusty_fluid_solver`](https://github.com/SammyMcFly/fluid-simulation).
+An automation tool for executing parametric measurement series with [`sci-phi`](https://github.com/SammyMcFly/fluid-simulation).
 
 ## Overview
 
-`rusty_measurement_runner` automates the execution of `rusty_fluid_solver` across a predefined set of simulation parameter combinations. It reads a measurement configuration file, either generates all parameter permutations or zips all parameter lists, and runs the solver for each combination — collecting `.csv` measurement outputs into a destination folder.
+`rusty_measurement_runner` automates the execution of `sci-phi` across a predefined set of simulation parameter combinations. It reads a measurement configuration file, either generates all parameter permutations or zips all parameter lists, and runs the solver for each combination — collecting `.csv` measurement outputs into a destination folder.
 
 This is useful for:
 
 - Parameter sweeps (e.g. varying viscosity, particle spacing, time step size)
+- Solver comparisons (varying `pressure_lcp_solver` or `contact_solver` in `[procedures]`)
 - Generating reproducible measurement series for analysis
 - Batch simulation runs without manual intervention
 
 ## How It Works
 
-1. Parse measurement config (.csv / .toml)
+1. Parse measurement config (.toml)
 2. Zip parameters or compute cartesian product of parameter combinations
 3. For each combination:
--  Patch the scene config file with current parameters
-- Write a temporary config file
-- Spawn rusty_fluid_solver as a subprocess
-- Stream solver output to terminal
-- Collect .csv measurement results
+   - Patch the solver parameter file with the current parameters
+     - plain keys (`relaxation_factor`) patch into the `[parameters]` table
+     - dotted keys (`procedures.pressure_lcp_solver`) patch into any table of the file
+   - Write a temporary parameter file
+   - Spawn `sci-phi` as a subprocess with the patched file and the scene file
+   - Stream solver output to terminal
+   - Collect `.csv` measurement results
 4. Clean up temporary files
 
 ### Output Structure
 
 ```
 measurement_destination_folder/
-├── measurement_config_copy.toml      # Copy of the measurement config
-├── scene_config_copy.toml            # Copy of the original scene config
-├── paramA_val1_paramB_val1.csv       # Measurement for combination 1
-├── paramA_val1_paramB_val2.csv       # Measurement for combination 2
-├── paramA_val2_paramB_val1.csv       # Measurement for combination 3
+├── measurement.toml                    # Copy of the measurement config
+├── params.toml                         # Copy of the original parameter file
+├── scene.toml                          # Copy of the scene file
+├── paramA_val1_paramB_val1.csv         # Measurement for combination 1
+├── paramA_val1_paramB_val2.csv         # Measurement for combination 2
+├── paramA_val2_paramB_val1.csv         # Measurement for combination 3
 └── ...
 ```
 
-Output filenames are automatically generated from the parameter names and values (sorted alphabetically), e.g. `viscosity_0.01_particle_spacing_0.02.csv`.
+Output file names are generated from the swept keys and values (sorted lexicographically), e.g. `procedures.pressure_lcp_solver_NncgClamp_relaxation_factor_0.5.csv`. String values are used verbatim, other values use their TOML representation.
 
 ## Usage
 
@@ -55,6 +59,7 @@ cargo run --release -p rusty_measurement_runner -- [OPTIONS] <MEASUREMENT_FILE>
 | Option | Short | Description |
 |--------|-------|-------------|
 | `--exit` | `-e` | Automatically exit each solver run when the measurement is finished and proceed to the next |
+| `--force` | | Delete measurement `.csv` files that this run would produce before the run starts |
 | `--log <LEVEL>` | `-l` | Log severity: `TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `OFF` (default: `INFO`) |
 
 ### Examples
@@ -62,6 +67,9 @@ cargo run --release -p rusty_measurement_runner -- [OPTIONS] <MEASUREMENT_FILE>
 ```bash
 # Run a full measurement series with auto-exit
 cargo run --release -p rusty_measurement_runner -- measurements.toml --exit
+
+# Re-run a measurement series with adjusted parameters
+cargo run --release -p rusty_measurement_runner -- measurements.toml --exit --force
 
 # Run interactively (manually close each solver window to proceed)
 cargo run --release -p rusty_measurement_runner -- measurements.toml
@@ -81,20 +89,32 @@ The measurement configuration file defines:
 
 | Section | Field | Description |
 |---------|-------|-------------|
-| `general` | `config_file` | Path to the base scene configuration `.toml` file |
-| `general` | `executable` | Path to the `rusty_fluid_solver` binary |
+| `general` | `config_file` | Path to the base solver parameter file (`.toml`) |
+| `general` | `scene_file` | Path to the scene file, passed to the solver via `--scene` |
+| `general` | `executable` | Path to the `sci-phi` binary |
 | `general` | `measurement_destination_file_path` | Output folder for results |
 | `general` | `start_time` | Simulation time at which measurement begins |
 | `general` | `finish_time` | Simulation time at which measurement ends |
 | `general` | `state_file` | (Optional) Path to a saved state file to resume from |
-| `parameters` | `<param_name>` | List of values to sweep for each parameter, `<param_name>` can be any field from `parameters` in the fluid simulations configuration |
+| `operation` | `type` | How to combine the parameter series: `Zip` or `Cartesian` |
+| `parameters` | `<param_name>` | List of values to sweep, resolved as described below |
+
+### Sweep Keys
+
+A sweep key names the parameter in the solver parameter file that receives the value:
+
+- **Plain keys** (`time_increment = [...]`) are shorthand for the `[parameters]` table of the solver parameter file.
+- **Keys under `[parameters.<table>]`** (e.g. `[parameters.procedures] pressure_lcp_solver = [...]`) are dotted paths from the document root: every segment but the last must be an existing table, the last must be an existing key. This sweeps any table of the parameter file, e.g. the scheme selection in `[procedures]`.
+
+Every swept key must already exist in the solver parameter file — the runner never introduces new keys, so typos surface as errors instead of silently doing nothing.
 
 ### Example Configuration
 
 ```toml
 [general]
-config_file = "scene_config.toml"
-executable = "./target/release/rusty_fluid_solver"
+config_file = "params.toml"
+scene_file = "scene.toml"
+executable = "/path/to/fluid-simulation/target/release/sci-phi"
 measurement_destination_file_path = "output/measurements/"
 start_time = 0.0
 finish_time = 5.0
@@ -104,26 +124,31 @@ state_file = ""
 type = "Cartesian" # Zip, Cartesian
 
 [parameters]
-viscosity = [0.01, 0.05, 0.1]
-time_increment = [0.005, 0.01]
+fluid_viscosity = [0.1, 0.2]
+
+[parameters.procedures]
+pressure_lcp_solver = ["NncgClamp", "ProjectedJacobi"] # swept as procedures.pressure_lcp_solver
 ```
 
-This configuration produces 3 × 2 = **6 simulation runs**, one for each combination of `viscosity` and `time_increment`.
+The configuration above sweeps the cartesian product: 2 `fluid_viscosity` values × 2 solvers = **4 simulation runs**, one for each combination.
+
+For `[operation] type = "Zip"`, all parameter series must have the same length: the i-th measument uses the i-th entry of every list.
 
 ## Behavior
 
-- **Parameter validation** — The runner verifies that each parameter listed in the measurement config exists in the scene config file. If a parameter is not found, the program panics with a descriptive error.
-- **File preservation** — Both the measurement config and the original scene config are copied to the destination folder for reproducibility.
-- **Temporary files** — A temporary patched config file is created during execution and cleaned up after all measurements complete.
-- **Progress tracking** — A progress bar (`indicatif`) shows overall completion status and estimated time remaining.
-- **Solver output** — stdout from each `rusty_fluid_solver` invocation is streamed above the progress bar.
+- **Parameter validation** — before the first simulation starts, the runner verifies that every swept key exists in the solver parameter file and that no two keys patch the same parameter. Missing inputs (solver executable, parameter file, scene file, state file) abort the run with a clear message.
+- **Config preservation** — the whole solver parameter file round-trips: everything except the swept keys is written unchanged. The measurement file, the parameter file, and the scene file are copied to the destination folder for reproducibility. Comments and the layout of the patched temporary file are not preserved (TOML round-trip); the pristine copies in the destination folder stay untouched.
+- **Overwrite protection** — existing measurement `.csv` files abort the run; `--force` deletes them up front.
+- **Temporary files** — a temporary patched parameter file is written into the destination folder and removed after all measurements complete; a leftover of an aborted run is removed at startup.
+- **Progress tracking** — a progress bar (`indicatif`) shows overall completion status and estimated time remaining.
+- **Solver output** — stdout from each `sci-phi` invocation is streamed above the progress bar.
 
-## Relationship to rusty_fluid_solver
+## Relationship to sci-phi
 
-This tool is a **companion program** — it does not contain simulation logic itself. It orchestrates multiple runs of [`rusty_fluid_solver`](https://github.com/SammyMcFly/fluid-simulation) by:
+This tool is a **companion program** — it does not contain simulation logic itself. It orchestrates multiple runs of [`sci-phi`](https://github.com/SammyMcFly/fluid-simulation) by:
 
-1. Modifying the scene config's `[parameters]` section for each combination
-2. Passing appropriate CLI flags (`-m`, `-s`, `-f`, `-r`, `-e`, `--state`)
+1. Patching the solver parameter file for each combination
+2. Passing appropriate CLI flags (`--scene`, `-m`, `-s`, `-f`, `-r`, `-e`, `--state`)
 3. Collecting the resulting `.csv` measurement files in one location
 
 ### Workflow Integration
@@ -131,14 +156,14 @@ This tool is a **companion program** — it does not contain simulation logic it
 This tool is the first step in the measurement pipeline:
 
 ```
-rusty_fluid_solver ──► .csv measurement files ──► rusty_plotter ──► plots (.png / .svg)
-        ▲
-        │
 rusty_measurement_runner
+        │
+        ▼
+sci-phi ──► .csv measurement files ──► rusty_plotter ──► plots (.png / .svg)
 ```
 
-1. **`rusty_fluid_solver`** runs a simulation and exports measurements to `.csv`
-2. **`rusty_measurement_runner`** automates parameter sweeps → multiple `.csv` files
+1. **`rusty_measurement_runner`** automates parameter sweeps → patched configs and solver runs
+2. **`sci-phi`** runs the simulations and records measurements to `.csv` (each row echoes the full solver configuration, including string provenance like the selected LCP solver)
 3. **`rusty_plotter`** reads the `.csv` folder → generates comparison plots
 
 ## Dependencies
@@ -146,7 +171,9 @@ rusty_measurement_runner
 | Crate | Purpose |
 |-------|---------|
 | `clap` | CLI argument parsing |
-| `toml` | Scene config parsing and patching |
+| `toml` | Parameter file parsing and patching |
+| `serde` | Deriving the measurement config structs |
+| `itertools` | Cartesian product of parameter series |
 | `tracing` / `tracing-subscriber` | Structured logging |
 | `indicatif` | Progress bar display |
 | `std::process::Command` | Subprocess management for solver invocation |
