@@ -9,7 +9,7 @@ An automation tool for executing parametric measurement series with [`sci-phi`](
 This is useful for:
 
 - Parameter sweeps (e.g. varying viscosity, particle spacing, time step size)
-- Solver comparisons (varying `pressure_lcp_solver` or `contact_solver` in `[procedures]`)
+- Solver comparisons (varying `fluid_lcp_solver` or `contact_ncp_solver` in `[procedures]`)
 - Generating reproducible measurement series for analysis
 - Batch simulation runs without manual intervention
 
@@ -20,7 +20,7 @@ This is useful for:
 3. For each combination:
    - Patch the solver parameter file with the current parameters
      - plain keys (`relaxation_factor`) patch into the `[parameters]` table
-     - dotted keys (`procedures.pressure_lcp_solver`) patch into any table of the file
+     - dotted keys (`procedures.fluid_lcp_solver`) patch into any table of the file
    - Write a temporary parameter file
    - Spawn `sci-phi` as a subprocess with the patched file and the scene file
    - Stream solver output to terminal
@@ -40,7 +40,7 @@ measurement_destination_folder/
 └── ...
 ```
 
-Output file names are generated from the swept keys and values (sorted lexicographically), e.g. `procedures.pressure_lcp_solver_NncgClamp_relaxation_factor_0.5.csv`. String values are used verbatim, other values use their TOML representation.
+Output file names are generated from the swept keys and values (sorted lexicographically), e.g. `procedures.fluid_lcp_solver_NncgClamp_relaxation_factor_0.5.csv`. String values are used verbatim, other values use their TOML representation.
 
 ## Usage
 
@@ -108,7 +108,7 @@ Every path field except `executable` may be relative: it is then resolved agains
 A sweep key names the parameter in the solver parameter file that receives the value:
 
 - **Plain keys** (`time_increment = [...]`) are shorthand for the `[parameters]` table of the solver parameter file.
-- **Keys under `[parameters.<table>]`** (e.g. `[parameters.procedures] pressure_lcp_solver = [...]`) are dotted paths from the document root: every segment but the last must be an existing table, the last must be an existing key. This sweeps any table of the parameter file, e.g. the scheme selection in `[procedures]`.
+- **Keys under `[parameters.<table>]`** (e.g. `[parameters.procedures] fluid_lcp_solver = [...]`) are dotted paths from the document root: every segment but the last must be an existing table, the last must be an existing key. This sweeps any table of the parameter file, e.g. the scheme selection in `[procedures]`.
 
 Every swept key must already exist in the solver parameter file — the runner never introduces new keys, so typos surface as errors instead of silently doing nothing.
 
@@ -148,7 +148,7 @@ type = "Cartesian" # Zip, Cartesian
 fluid_viscosity = [0.1, 0.2]
 
 [parameters.procedures]
-pressure_lcp_solver = ["NncgClamp", "ProjectedJacobi"] # swept as procedures.pressure_lcp_solver
+fluid_lcp_solver = ["NncgClamp", "ProjectedJacobi"] # swept as procedures.fluid_lcp_solver
 ```
 
 The configuration above sweeps the cartesian product: 2 `fluid_viscosity` values × 2 solvers = **4 simulation runs**, one for each combination.

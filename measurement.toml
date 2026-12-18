@@ -25,4 +25,4 @@ type = "Zip" # Zip, Cartesian
 time_increment = [0.003]
 
 [parameters.procedures]
-pressure_lcp_solver = ["NncgClamp"]
+fluid_lcp_solver = ["NncgClamp"]

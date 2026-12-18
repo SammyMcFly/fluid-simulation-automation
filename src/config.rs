@@ -18,8 +18,8 @@ pub struct MeasurementConfig {
     /// The parameter series to sweep: a table of parameter keys, each
     /// mapped to the list of values that should be measured. Nested
     /// tables are flattened into dotted keys: `[parameters.procedures]
-    /// pressure_lcp_solver = [...]` sweeps the key
-    /// `procedures.pressure_lcp_solver` of the solver parameter file.
+    /// fluid_lcp_solver = [...]` sweeps the key
+    /// `procedures.fluid_lcp_solver` of the solver parameter file.
     pub parameters: toml::Value,
 }
 
@@ -179,8 +179,8 @@ impl MeasurementConfig {
 
 /// Flatten the `[parameters]` section of the measurement file into
 /// `(dotted key, value list)` pairs: nested tables are prefixed to their
-/// keys, so `[parameters.procedures] pressure_lcp_solver = [...]` becomes
-/// the key `procedures.pressure_lcp_solver`.
+/// keys, so `[parameters.procedures] fluid_lcp_solver = [...]` becomes
+/// the key `procedures.fluid_lcp_solver`.
 fn flatten_parameter_series(
     section: &toml::Value,
     prefix: &str,

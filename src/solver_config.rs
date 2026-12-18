@@ -4,7 +4,7 @@
 //! content by rewriting only the swept keys:
 //!
 //! - plain keys (`relaxation_factor`) patch into the `[parameters]` table,
-//! - dotted keys (`procedures.pressure_lcp_solver`) are resolved as paths
+//! - dotted keys (`procedures.fluid_lcp_solver`) are resolved as paths
 //!   from the document root, so keys in other tables can be swept too.
 //!
 //! Everything else in the file (`[procedures]`, `[[parameters.fluid]]`,
@@ -218,8 +218,8 @@ mod tests {
 
     const PARAMS: &str = r#"
 [procedures]
-pressure_lcp_solver = "NncgClamp"
-contact_solver = "NncgClamp"
+fluid_lcp_solver = "NncgClamp"
+contact_ncp_solver = "NncgClamp"
 
 [parameters]
 stiffness = 15000000.0
@@ -277,19 +277,19 @@ rest_density = 900.0
         let patched = patch(
             PARAMS,
             &combination(&[(
-                "procedures.pressure_lcp_solver",
+                "procedures.fluid_lcp_solver",
                 Value::from("ProjectedJacobi"),
             )]),
         )
         .unwrap();
         let reloaded = reload(&patched);
         assert_eq!(
-            get(&reloaded, "procedures.pressure_lcp_solver").as_str(),
+            get(&reloaded, "procedures.fluid_lcp_solver").as_str(),
             Some("ProjectedJacobi")
         );
         // siblings stay untouched
         assert_eq!(
-            get(&reloaded, "procedures.contact_solver").as_str(),
+            get(&reloaded, "procedures.contact_ncp_solver").as_str(),
             Some("NncgClamp")
         );
     }
@@ -299,7 +299,7 @@ rest_density = 900.0
         let patched = patch(PARAMS, &combination(&[("stiffness", Value::Float(1.0))])).unwrap();
         let reloaded = reload(&patched);
         assert_eq!(
-            get(&reloaded, "procedures.contact_solver").as_str(),
+            get(&reloaded, "procedures.contact_ncp_solver").as_str(),
             Some("NncgClamp")
         );
         let fluid = get(&reloaded, "parameters.fluid").as_array().unwrap();
@@ -344,7 +344,7 @@ rest_density = 900.0
             PARAMS,
             &[
                 "stiffness".to_string(),
-                "procedures.contact_solver".to_string(),
+                "procedures.contact_ncp_solver".to_string(),
             ],
         )
         .unwrap();
